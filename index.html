@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ИГА тренажёр — Личный кабинет</title>
+    <!-- Firebase SDK -->
+    <script type="importmap">
+        {
+            "imports": {
+                "firebase/app": "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js",
+                "firebase/auth": "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js",
+                "firebase/firestore": "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js"
+            }
+        }
+    </script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            background: #0a0e1a;
+            color: #eef2ff;
+            min-height: 100vh;
+        }
+        .fullscreen {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .card {
+            background: #111827;
+            border-radius: 28px;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid #1f2937;
+        }
+        h1 {
+            font-size: 1.8rem;
+            background: linear-gradient(135deg, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .stats-grid {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin: 16px 0;
+        }
+        .stat {
+            background: #1e293b;
+            border-radius: 24px;
+            padding: 16px;
+            flex: 1;
+            text-align: center;
+        }
+        .stat-number {
+            font-size: 2rem;
+            font-weight: 800;
+            color: #c084fc;
+        }
+        .stat-label {
+            font-size: 0.7rem;
+            color: #94a3b8;
+        }
+        button {
+            background: #4f46e5;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 40px;
+            font-weight: 600;
+            color: white;
+            cursor: pointer;
+            font-family: inherit;
+            transition: 0.1s;
+        }
+        button:hover { opacity: 0.9; transform: scale(0.98); }
+        button.outline { background: transparent; border: 1px solid #4f46e5; }
+        button.secondary { background: #334155; }
+        button.danger { background: #b91c1c; }
+        .option {
+            background: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 60px;
+            padding: 16px 24px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            text-align: center;
+            margin-bottom: 12px;
+            transition: 0.1s;
+        }
+        .option:hover { background: #2d3a4e; border-color: #818cf8; }
+        .option.correct { background: #15803d; border-color: #4ade80; }
+        .option.wrong { background: #b91c1c; border-color: #f87171; }
+        .question-text {
+            font-size: 1.6rem;
+            font-weight: 600;
+            text-align: center;
+            margin-bottom: 32px;
+            line-height: 1.4;
+        }
+        .result-summary {
+            text-align: center;
+            padding: 30px;
+            font-size: 1.5rem;
+        }
+        .auth-card {
+            max-width: 400px;
+            margin: 100px auto;
+            text-align: center;
+        }
+        input, select, textarea {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 40px;
+            padding: 12px 20px;
+            color: white;
+            width: 100%;
+            margin: 8px 0;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+        textarea {
+            border-radius: 20px;
+            font-family: monospace;
+            font-size: 0.85rem;
+        }
+        .flex-between {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .settings-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .settings-row input, .settings-row select {
+            flex: 1;
+            min-width: 100px;
+        }
+        @media (max-width: 600px) {
+            .question-text { font-size: 1.3rem; }
+            .option { font-size: 1rem; padding: 12px 16px; }
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <!-- Экран авторизации -->
+    <div id="authScreen" style="display: flex; min-height: 100vh; align-items: center;">
+        <div class="card auth-card">
+            <h1>📚 ИГА тренажёр</h1>
+            <p style="margin: 16px 0; color: #94a3b8;">Войдите, чтобы сохранить прогресс в облаке</p>
+            <input type="email" id="loginEmail" placeholder="your@email.com">
+            <button id="loginBtn" style="width: 100%;">🔐 Отправить ссылку для входа</button>
+            <p style="font-size: 12px; margin-top: 16px; color: #6b7280;">Ссылка придёт на почту. Нажми на неё — и войдёшь автоматически</p>
+        </div>
+    </div>
+
+    <!-- Главный экран -->
+    <div id="mainScreen" style="display: none;" class="fullscreen">
+        <div class="flex-between">
+            <h1>📚 ИГА тренажёр</h1>
+            <div>
+                <span id="userEmail" style="color: #94a3b8; font-size: 0.8rem;"></span>
+                <button id="logoutBtn" class="outline" style="margin-left: 12px;">🚪 Выйти</button>
+            </div>
+        </div>
+        
+        <div class="stats-grid" id="statsPanel">
+            <div class="stat"><div class="stat-number" id="totalCards">0</div><div class="stat-label">Всего</div></div>
+            <div class="stat"><div class="stat-number" id="dueToday">0</div><div class="stat-label">Сегодня к повтору</div></div>
+            <div class="stat"><div class="stat-number" id="avgCorrect">0%</div><div class="stat-label">Общая точность</div></div>
+        </div>
+
+        <div class="card">
+            <div style="font-weight: 600; margin-bottom: 12px;">📥 Импорт вопросов</div>
+            <textarea id="rawQuestions" rows="3" placeholder="?Текст вопроса&#10;+правильный ответ&#10;-неправильный вариант&#10;-неправильный вариант"></textarea>
+            <button id="importBtn">➕ Импортировать</button>
+        </div>
+
+        <div class="card">
+            <div style="font-weight: 600; margin-bottom: 16px;">🎯 Настройки сессии</div>
+            <div class="settings-row">
+                <input type="number" id="fromNum" placeholder="От №" value="1">
+                <input type="number" id="toNum" placeholder="До №" value="9999">
+                <select id="modeSelect">
+                    <option value="due">📅 Только due (повторы)</option>
+                    <option value="all">📚 Все вопросы в диапазоне</option>
+                </select>
+            </div>
+            <div style="margin: 12px 0;">
+                <label><input type="checkbox" id="shuffleCheckbox" checked> 🔀 Перемешать вопросы</label>
+            </div>
+            <button id="startSessionBtn" style="width: 100%;">🚀 Начать сессию</button>
+            <button id="resetProgressBtn" class="secondary" style="width: 100%; margin-top: 12px;">🗑 Сбросить прогресс (только ответы)</button>
+        </div>
+    </div>
+
+    <!-- Экран сессии -->
+    <div id="sessionScreen" style="display: none;" class="fullscreen">
+        <div class="flex-between">
+            <button id="exitSessionBtn" class="outline">← Выход</button>
+            <span id="sessionCounter">Вопрос 0 / 0</span>
+            <span id="sessionScore" style="color: #c084fc; font-weight: 600;">✅ 0%</span>
+        </div>
+        <div class="card" id="quizArea" style="flex: 1; display: flex; flex-direction: column; justify-content: center;">
+            <!-- динамика -->
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "firebase/app";
+    import { getAuth, signInWithEmailLink, sendSignInLinkToEmail, onAuthStateChanged, signOut } from "firebase/auth";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "firebase/firestore";
+    
+    // ========== ВСТАВЬ СВОИ ДАННЫЕ ИЗ FIREBASE СЮДА ==========
+    const firebaseConfig = {
+        apiKey: "ТВОЙ_API_KEY",
+        authDomain: "ТВОЙ_AUTH_DOMAIN",
+        projectId: "ТВОЙ_PROJECT_ID",
+        storageBucket: "ТВОЙ_STORAGE_BUCKET",
+        messagingSenderId: "ТВОЙ_SENDER_ID",
+        appId: "ТВОЙ_APP_ID"
+    };
+    // ========================================================
+    
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    
+    // Глобальные переменные
+    let questions = [];
+    let sessionQueue = [];
+    let currentIndex = 0;
+    let sessionResults = { correct: 0, total: 0 };
+    let waitingForNext = false;
+    let currentUser = null;
+    let unsubscribeFirestore = null;
+    
+    const todayStr = () => new Date().toISOString().split('T')[0];
+    
+    // Сохранение в Firebase
+    async function saveToCloud() {
+        if (!currentUser) return;
+        const userRef = doc(db, 'users', currentUser.uid);
+        await setDoc(userRef, { 
+            questions: questions,
+            lastUpdated: new Date().toISOString()
+        }, { merge: true });
+    }
+    
+    // Загрузка из Firebase
+    async function loadFromCloud() {
+        if (!currentUser) return;
+        const userRef = doc(db, 'users', currentUser.uid);
+        const docSnap = await getDoc(userRef);
+        if (docSnap.exists() && docSnap.data().questions) {
+            questions = docSnap.data().questions;
+            for (let q of questions) {
+                if (q.interval === undefined) q.interval = 0;
+                if (q.ease === undefined) q.ease = 2.5;
+                if (q.repetitions === undefined) q.repetitions = 0;
+                if (!q.nextReviewDate) q.nextReviewDate = todayStr();
+                if (q.totalAttempts === undefined) q.totalAttempts = 0;
+                if (q.totalCorrect === undefined) q.totalCorrect = 0;
+                if (!q.options) q.options = [q.correct, ...(q.wrongOptions || [])];
+            }
+        } else {
+            questions = [{
+                id: 1,
+                text: "Пример: Что такое Spaced Repetition?",
+                correct: "Метод интервальных повторений",
+                options: ["Метод интервальных повторений", "Метод зубрежки", "Метод мнемотехник", "Метод скорочтения"],
+                interval: 0, ease: 2.5, repetitions: 0, nextReviewDate: todayStr(),
+                totalAttempts: 0, totalCorrect: 0
+            }];
+        }
+        renderStats();
+    }
+    
+    // Алгоритм SM-2
+    function updateCard(card, isCorrect) {
+        card.totalAttempts++;
+        if (isCorrect) card.totalCorrect++;
+        
+        if (isCorrect) {
+            if (card.repetitions === 0) card.interval = 1;
+            else if (card.repetitions === 1) card.interval = 6;
+            else card.interval = Math.round(card.interval * card.ease);
+            card.repetitions++;
+            card.ease = Math.min(2.5, card.ease + 0.1);
+        } else {
+            card.interval = 0;
+            card.repetitions = 0;
+            card.ease = Math.max(1.3, card.ease - 0.2);
+        }
+        let next = new Date();
+        next.setDate(next.getDate() + card.interval);
+        card.nextReviewDate = next.toISOString().split('T')[0];
+        if (!isCorrect) card.nextReviewDate = todayStr();
+    }
+    
+    function getDueQuestions() {
+        const today = todayStr();
+        return questions.filter(q => q.nextReviewDate <= today);
+    }
+    
+    function renderStats() {
+        const total = questions.length;
+        const due = getDueQuestions().length;
+        let totalCorrectRate = 0;
+        if (total > 0) {
+            let sum = 0;
+            for (let q of questions) {
+                if (q.totalAttempts > 0) sum += (q.totalCorrect / q.totalAttempts) * 100;
+            }
+            totalCorrectRate = Math.round(sum / total);
+        }
+        document.getElementById('totalCards').innerText = total;
+        document.getElementById('dueToday').innerText = due;
+        document.getElementById('avgCorrect').innerText = `${totalCorrectRate}%`;
+    }
+    
+    // Парсинг вопросов
+    function parseQuestions(raw) {
+        const lines = raw.split(/\r?\n/);
+        const newQs = [];
+        let current = null;
+        let maxId = questions.length > 0 ? Math.max(...questions.map(q => q.id), 0) : 0;
+        for (let line of lines) {
+            line = line.trim();
+            if (!line) continue;
+            if (line.startsWith("?")) {
+                if (current && current.options?.length >= 2 && current.correct) newQs.push(current);
+                current = {
+                    id: ++maxId,
+                    text: line.substring(1).trim(),
+                    correct: "",
+                    options: [],
+                    interval: 0, ease: 2.5, repetitions: 0, nextReviewDate: todayStr(),
+                    totalAttempts: 0, totalCorrect: 0
+                };
+            } else if (current && line.startsWith("+")) {
+                current.correct = line.substring(1).trim();
+                current.options.push(current.correct);
+            } else if (current && line.startsWith("-")) {
+                current.options.push(line.substring(1).trim());
+            }
+        }
+        if (current && current.options?.length >= 2 && current.correct) newQs.push(current);
+        return newQs;
+    }
+    
+    async function importQuestions(raw) {
+        const parsed = parseQuestions(raw);
+        const existingTexts = new Set(questions.map(q => q.text.toLowerCase()));
+        let added = 0;
+        for (let q of parsed) {
+            if (!existingTexts.has(q.text.toLowerCase())) {
+                questions.push(q);
+                added++;
+            }
+        }
+        await saveToCloud();
+        renderStats();
+        alert(`Импортировано ${added} новых вопросов. Всего: ${questions.length}`);
+    }
+    
+    async function resetProgress() {
+        if (!confirm('Сбросить ВЕСЬ прогресс ответов? Вопросы останутся.')) return;
+        for (let q of questions) {
+            q.interval = 0;
+            q.ease = 2.5;
+            q.repetitions = 0;
+            q.nextReviewDate = todayStr();
+            q.totalAttempts = 0;
+            q.totalCorrect = 0;
+        }
+        await saveToCloud();
+        renderStats();
+        alert('Прогресс сброшен');
+    }
+    
+    // СЕССИЯ
+    function startSession() {
+        const from = parseInt(document.getElementById('fromNum').value) || 1;
+        const to = parseInt(document.getElementById('toNum').value) || 9999;
+        const mode = document.getElementById('modeSelect').value;
+        const shuffle = document.getElementById('shuffleCheckbox').checked;
+        
+        let filtered = questions.filter(q => q.id >= from && q.id <= to);
+        if (mode === 'due') {
+            const today = todayStr();
+            filtered = filtered.filter(q => q.nextReviewDate <= today);
+        }
+        if (filtered.length === 0) {
+            alert('Нет вопросов в выбранном диапазоне!');
+            return;
+        }
+        if (shuffle) {
+            for (let i = filtered.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [filtered[i], filtered[j]] = [filtered[j], filtered[i]];
+            }
+        }
+        sessionQueue = filtered;
+        currentIndex = 0;
+        sessionResults = { correct: 0, total: 0 };
+        waitingForNext = false;
+        document.getElementById('mainScreen').style.display = 'none';
+        document.getElementById('sessionScreen').style.display = 'flex';
+        renderSessionQuestion();
+    }
+    
+    function renderSessionQuestion() {
+        if (currentIndex >= sessionQueue.length) {
+            const percent = sessionResults.total > 0 ? Math.round((sessionResults.correct / sessionResults.total) * 100) : 0;
+            document.getElementById('quizArea').innerHTML = `
+                <div class="result-summary">
+                    🎉 Сессия завершена!<br>
+                    📊 Результат: ${sessionResults.correct} / ${sessionResults.total} = ${percent}%<br>
+                    <button id="closeSessionFinish" style="margin-top: 24px;">🏠 На главную</button>
+                </div>
+            `;
+            document.getElementById('closeSessionFinish')?.addEventListener('click', () => finishSession());
+            return;
+        }
+        
+        const q = sessionQueue[currentIndex];
+        document.getElementById('sessionCounter').innerHTML = `Вопрос ${currentIndex+1} / ${sessionQueue.length}`;
+        const currentPercent = sessionResults.total > 0 ? Math.round((sessionResults.correct / sessionResults.total) * 100) : 0;
+        document.getElementById('sessionScore').innerHTML = `✅ ${currentPercent}%`;
+        
+        let opts = [...q.options];
+        for (let i = opts.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [opts[i], opts[j]] = [opts[j], opts[i]];
+        }
+        
+        let html = `<div class="question-text">${escapeHtml(q.text)}</div><div id="optionsArea">`;
+        for (let opt of opts) {
+            html += `<div class="option" data-value="${escapeHtml(opt)}">${escapeHtml(opt)}</div>`;
+        }
+        html += `</div><div id="feedbackMsg"></div>`;
+        document.getElementById('quizArea').innerHTML = html;
+        
+        document.querySelectorAll('.option').forEach(opt => {
+            opt.addEventListener('click', async (e) => {
+                if (waitingForNext) return;
+                const chosen = opt.getAttribute('data-value');
+                const isCorrect = (chosen === q.correct);
+                
+                sessionResults.total++;
+                if (isCorrect) sessionResults.correct++;
+                
+                updateCard(q, isCorrect);
+                await saveToCloud();
+                renderStats();
+                
+                document.querySelectorAll('.option').forEach(el => {
+                    if (el.getAttribute('data-value') === q.correct) el.classList.add('correct');
+                    if (el.getAttribute('data-value') === chosen && !isCorrect) el.classList.add('wrong');
+                });
+                
+                const fb = document.getElementById('feedbackMsg');
+                fb.innerHTML = isCorrect ? '<p style="color: #4ade80; text-align: center;">✅ Верно!</p>' : `<p style="color: #f87171; text-align: center;">❌ Ошибка! Правильно: ${escapeHtml(q.correct)}</p>`;
+                
+                waitingForNext = true;
+                setTimeout(() => {
+                    currentIndex++;
+                    waitingForNext = false;
+                    renderSessionQuestion();
+                }, 800);
+            });
+        });
+    }
+    
+    function finishSession() {
+        if (waitingForNext) return;
+        document.getElementById('sessionScreen').style.display = 'none';
+        document.getElementById('mainScreen').style.display = 'block';
+        renderStats();
+    }
+    
+    function escapeHtml(str) { 
+        if (!str) return '';
+        return str.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m] || m)); 
+    }
+    
+    // АВТОРИЗАЦИЯ
+    async function sendLoginLink(email) {
+        const actionCodeSettings = { 
+            url: window.location.href, 
+            handleCodeInApp: true 
+        };
+        await sendSignInLinkToEmail(auth, email, actionCodeSettings);
+        localStorage.setItem('emailForSignIn', email);
+        alert(`Ссылка для входа отправлена на ${email}. Проверьте почту!`);
+    }
+    
+    async function checkSignIn() {
+        if (isSignInWithEmailLink(auth, window.location.href)) {
+            let email = localStorage.getItem('emailForSignIn');
+            if (!email) email = prompt('Введите email для завершения входа');
+            try {
+                const result = await signInWithEmailLink(auth, email, window.location.href);
+                localStorage.removeItem('emailForSignIn');
+                window.history.pushState({}, '', '/');
+                onLogin(result.user);
+            } catch(e) { alert('Ошибка входа: ' + e.message); }
+        }
+    }
+    
+    function onLogin(user) {
+        currentUser = user;
+        document.getElementById('userEmail').innerText = user.email;
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('mainScreen').style.display = 'block';
+        loadFromCloud();
+        
+        if (unsubscribeFirestore) unsubscribeFirestore();
+        const userRef = doc(db, 'users', user.uid);
+        unsubscribeFirestore = onSnapshot(userRef, (docSnap) => {
+            if (docSnap.exists() && docSnap.data().questions) {
+                questions = docSnap.data().questions;
+                renderStats();
+            }
+        });
+    }
+    
+    function doLogout() {
+        signOut(auth);
+        currentUser = null;
+        document.getElementById('mainScreen').style.display = 'none';
+        document.getElementById('authScreen').style.display = 'flex';
+        if (unsubscribeFirestore) unsubscribeFirestore();
+    }
+    
+    onAuthStateChanged(auth, (user) => {
+        if (user) onLogin(user);
+        else {
+            document.getElementById('mainScreen').style.display = 'none';
+            document.getElementById('authScreen').style.display = 'flex';
+        }
+    });
+    
+    // Обработчики
+    document.getElementById('loginBtn')?.addEventListener('click', () => {
+        const email = document.getElementById('loginEmail').value;
+        if (email && email.includes('@')) sendLoginLink(email);
+        else alert('Введите корректный email');
+    });
+    document.getElementById('logoutBtn')?.addEventListener('click', doLogout);
+    document.getElementById('importBtn')?.addEventListener('click', async () => {
+        const raw = document.getElementById('rawQuestions').value;
+        if (raw.trim()) await importQuestions(raw);
+        else alert('Вставьте вопросы в формате ? / + / -');
+    });
+    document.getElementById('startSessionBtn')?.addEventListener('click', startSession);
+    document.getElementById('exitSessionBtn')?.addEventListener('click', finishSession);
+    document.getElementById('resetProgressBtn')?.addEventListener('click', resetProgress);
+    
+    checkSignIn();
+</script>
+</body>
+</html>
